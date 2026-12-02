@@ -20,14 +20,47 @@ class _HistorialServiciosViewState extends State<HistorialServiciosView> {
     _cargarDatos();
   }
 
+  double _parseDouble(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    final limpio = valor.toString().replaceAll(RegExp(r'[^0-9.-]'), '');
+    return double.tryParse(limpio) ?? 0.0;
+  }
+
+  double _obtenerMontoPagadoCliente(dynamic item) {
+    if (item is! Map) return 0.0;
+
+    // Prioriza siempre el monto real pagado por el cliente sobre el precio base del catálogo
+    final candidatos = [
+      item['monto_pagado'],
+      item['total_pagado'],
+      item['monto_total'],
+      item['monto_final'],
+      item['monto_cliente'],
+      item['pago_cliente'],
+      if (item['pago'] is Map) item['pago']['monto'],
+      if (item['transaccion'] is Map) item['transaccion']['monto'],
+      item['monto_bruto'],
+      item['monto'],
+    ];
+
+    for (final c in candidatos) {
+      final parsed = _parseDouble(c);
+      if (parsed > 0) return parsed;
+    }
+    return 0.0;
+  }
+
   Future<void> _cargarDatos() async {
     try {
       final datos = await _service.obtenerHistorial();
+      if (!mounted) return;
       setState(() {
         _servicios = datos;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
     }
   }
@@ -39,14 +72,22 @@ class _HistorialServiciosViewState extends State<HistorialServiciosView> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Text('Historial Operativo', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text(
+          'Historial Operativo',
+          style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         centerTitle: true,
-        leading: IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.black87, size: 20), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.black87, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFE26112)))
           : _servicios.isEmpty
-              ? const Center(child: Text("No tienes servicios completados aún.", style: TextStyle(color: Colors.grey)))
+              ? const Center(
+                  child: Text('No tienes servicios completados aún.', style: TextStyle(color: Colors.grey)),
+                )
               : RefreshIndicator(
                   color: const Color(0xFFE26112),
                   onRefresh: _cargarDatos,
@@ -61,12 +102,30 @@ class _HistorialServiciosViewState extends State<HistorialServiciosView> {
 
   Widget _buildServiceCard(dynamic item) {
     final formatoMoneda = NumberFormat.currency(locale: 'es_MX', symbol: '\$');
-    final montoFormateado = formatoMoneda.format(double.parse(item['monto'].toString()));
-    final folioExacto = item['folio'].toString(); 
+    final double montoPagado = _obtenerMontoPagadoCliente(item);
+    final String montoFormateado = formatoMoneda.format(montoPagado);
+    final String folioExacto = (item['folio'] ?? item['folio_servicio'] ?? '').toString();
+
+    final String estadoRaw = (item['estado'] ?? 'liberado').toString().toLowerCase();
+    final bool esRetenido = estadoRaw == 'pendiente' ||
+        estadoRaw == 'retenido' ||
+        estadoRaw == 'esperando_confirmacion';
+
+    final Color colorMonto = esRetenido ? Colors.orange.shade800 : Colors.green;
+    final Color colorFondoIcono = esRetenido
+        ? Colors.orange.withOpacity(0.1)
+        : const Color(0xFFE26112).withOpacity(0.1);
 
     return InkWell(
-      // Pasamos el parámetro como un Map
-      onTap: () => Navigator.pushNamed(context, '/liquidacion', arguments: {'folio': folioExacto}),
+      onTap: () => Navigator.pushNamed(
+        context,
+        '/liquidacion',
+        arguments: {
+          'folio': folioExacto,
+          if (item['id'] != null) 'id': item['id'].toString(),
+          'monto_pagado': montoPagado,
+        },
+      ),
       borderRadius: BorderRadius.circular(20),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
@@ -80,34 +139,86 @@ class _HistorialServiciosViewState extends State<HistorialServiciosView> {
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(14), 
-              decoration: BoxDecoration(color: const Color(0xFFE26112).withOpacity(0.1), borderRadius: BorderRadius.circular(16)), 
-              child: const Icon(Icons.receipt_long, color: Color(0xFFE26112), size: 28)
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorFondoIcono,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(
+                esRetenido ? Icons.lock_clock : Icons.receipt_long,
+                color: esRetenido ? Colors.orange.shade800 : const Color(0xFFE26112),
+                size: 28,
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item['cliente'] ?? 'Cliente', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    item['cliente'] ?? 'Cliente',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   const SizedBox(height: 4),
-                  Text(item['servicio'] ?? 'Servicio', style: const TextStyle(fontSize: 13, color: Colors.grey), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    item['servicio'] ?? 'Servicio',
+                    style: const TextStyle(fontSize: 13, color: Colors.grey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(6)),
-                    child: Text('Folio: $folioExacto', style: TextStyle(fontSize: 10, color: Colors.grey.shade700, fontWeight: FontWeight.bold)),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (folioExacto.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Folio: $folioExacto',
+                            style: TextStyle(fontSize: 10, color: Colors.grey.shade700, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: esRetenido ? Colors.orange.shade50 : Colors.green.shade50,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          esRetenido ? 'RETENIDO' : 'LIBERADO',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: esRetenido ? Colors.orange.shade800 : Colors.green.shade700,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(montoFormateado, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green, fontSize: 16)),
+                Text(
+                  montoFormateado,
+                  style: TextStyle(fontWeight: FontWeight.bold, color: colorMonto, fontSize: 16),
+                ),
                 const SizedBox(height: 6),
-                Text(item['fecha'] ?? '', style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w500)),
+                Text(
+                  item['fecha'] ?? '',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w500),
+                ),
               ],
             ),
           ],
