@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import 'aceptado_screen.dart';
 
@@ -10,6 +11,8 @@ class SolicitudesScreen extends StatefulWidget {
 }
 
 class _SolicitudesScreenState extends State<SolicitudesScreen> {
+  static const String _keyAcceptedIds = 'accepted_solicitud_ids';
+
   List<dynamic> _solicitudes = [];
   bool _cargando = true;
 
@@ -21,10 +24,16 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
 
   Future<void> _cargarSolicitudesDesdeAPI() async {
     setState(() => _cargando = true);
+    final prefs = await SharedPreferences.getInstance();
+    final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
     final datos = await ApiService.obtenerSolicitudes();
+
     if (!mounted) return;
     setState(() {
-      _solicitudes = datos;
+      _solicitudes = datos.where((s) {
+        final id = (s['id'] ?? '').toString();
+        return id.isEmpty || !acceptedIds.contains(id);
+      }).toList();
       _cargando = false;
     });
   }
@@ -168,10 +177,23 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
 
     bool guardadoExitoso = await ApiService.agendarSolicitud(payload);
 
+    if (guardadoExitoso) {
+      final prefs = await SharedPreferences.getInstance();
+      final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
+      final String solId = (solicitud['id'] ?? '').toString();
+      if (solId.isNotEmpty && !acceptedIds.contains(solId)) {
+        acceptedIds.add(solId);
+        await prefs.setStringList(_keyAcceptedIds, acceptedIds);
+      }
+    }
+
     if (mounted) {
       Navigator.pop(context);
 
       if (guardadoExitoso) {
+        setState(() {
+          _solicitudes.removeWhere((s) => (s['id'] ?? '').toString() == (solicitud['id'] ?? '').toString());
+        });
         Navigator.push(context, MaterialPageRoute(builder: (context) => AceptadoScreen(trabajo: solicitud, miRating: 5.0)))
             .then((_) => _cargarSolicitudesDesdeAPI());
       } else {

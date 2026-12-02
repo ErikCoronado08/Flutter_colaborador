@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/app_colors.dart';
-import '../operaciones/service_detail_screen.dart';
 import '../operaciones/solicitudes_screen.dart';
 import 'centro_ayuda_screen.dart';
 import '../../services/api_service.dart';
@@ -17,9 +16,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const String _keyNotifiedIds = 'notified_solicitud_ids';
+  static const String _keyAcceptedIds = 'accepted_solicitud_ids';
+
   bool disponible = true;
   bool cargando = true;
-  late SharedPreferences _prefs;
+  SharedPreferences? _prefs;
 
   String nombreUsuario = 'Cargando...';
   String saldoDisponible = '0.00';
@@ -30,7 +32,6 @@ class _HomeScreenState extends State<HomeScreen> {
   int numeroSolicitudes = 0;
 
   Timer? _timerSolicitudes;
-  int _ultimoConteo = 0;
 
   List<dynamic> proximosServicios = [];
   List<dynamic> transaccionesRecientes = [];
@@ -38,28 +39,58 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _initializePreferences();
-    _cargarDatosBackend();
+    _inicializarHome();
+  }
+
+  Future<void> _inicializarHome() async {
+    _prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => disponible = _prefs?.getBool('disponible') ?? true);
+    await _cargarDatosBackend();
     _iniciarEscuchaDeSolicitudes();
   }
 
+  Future<int> _procesarSolicitudesYNotificarUnaVez(List<dynamic> solicitudes) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
+    final List<String> notifiedIds = prefs.getStringList(_keyNotifiedIds) ?? [];
+
+    final List<dynamic> pendientes = solicitudes.where((s) {
+      final id = (s['id'] ?? '').toString();
+      return id.isNotEmpty && !acceptedIds.contains(id);
+    }).toList();
+
+    bool hayNueva = false;
+    for (final s in pendientes) {
+      final id = (s['id'] ?? '').toString();
+      if (id.isNotEmpty && !notifiedIds.contains(id)) {
+        notifiedIds.add(id);
+        hayNueva = true;
+      }
+    }
+
+    if (hayNueva) {
+      await prefs.setStringList(_keyNotifiedIds, notifiedIds);
+      NotificationService().mostrarNotificacion(
+        id: 1,
+        title: '¡Nueva solicitud de servicio!',
+        body: 'Un cliente requiere tus servicios. Toca para revisar.',
+        payload: 'nueva_solicitud',
+      );
+    }
+
+    return pendientes.length;
+  }
+
   void _iniciarEscuchaDeSolicitudes() {
+    _timerSolicitudes?.cancel();
     _timerSolicitudes = Timer.periodic(const Duration(seconds: 15), (timer) async {
       final solicitudes = await ApiService.obtenerSolicitudes();
-
-      if (solicitudes.length > _ultimoConteo) {
-        NotificationService().mostrarNotificacion(
-          id: 1,
-          title: '¡Nueva solicitud de servicio!',
-          body: 'Un cliente requiere tus servicios. Toca para revisar.',
-          payload: 'nueva_solicitud',
-        );
-      }
+      final conteoReal = await _procesarSolicitudesYNotificarUnaVez(solicitudes);
 
       if (mounted) {
         setState(() {
-          numeroSolicitudes = solicitudes.length;
-          _ultimoConteo = solicitudes.length;
+          numeroSolicitudes = conteoReal;
         });
       }
     });
@@ -71,17 +102,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Future<void> _initializePreferences() async {
-    _prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() => disponible = _prefs.getBool('disponible') ?? true);
-  }
-
   Future<void> _cargarDatosBackend() async {
     setState(() => cargando = true);
 
     final data = await ApiService.obtenerDashboard();
     final solicitudes = await ApiService.obtenerSolicitudes();
+    final conteoReal = await _procesarSolicitudesYNotificarUnaVez(solicitudes);
 
     if (!mounted) return;
     setState(() {
@@ -101,8 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
         transaccionesRecientes = data['transacciones'] ?? [];
       }
 
-      numeroSolicitudes = solicitudes.length;
-      _ultimoConteo = solicitudes.length;
+      numeroSolicitudes = conteoReal;
       cargando = false;
     });
   }
@@ -447,9 +472,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildTransactionCard(dynamic trx) {
     final monto = trx['monto']?.toString() ?? '0.00';
     final tipo = trx['tipo'] ?? 'Desconocido';
-    final estado = trx['estado'] ?? 'pendiente';
+    final estado = (trx['estado'] ?? 'pendiente').toString();
 
     bool isIngreso = tipo.toString().toLowerCase() != 'retiro';
+    bool esRetenido = isIngreso && estado.toLowerCase() == 'pendiente';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -459,16 +485,26 @@ class _HomeScreenState extends State<HomeScreen> {
         leading: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: isIngreso ? Colors.green.withOpacity(0.1) : Colors.orange.withOpacity(0.1),
+            color: esRetenido
+                ? Colors.orange.withOpacity(0.12)
+                : (isIngreso ? Colors.green.withOpacity(0.1) : Colors.orange.withOpacity(0.1)),
             shape: BoxShape.circle,
           ),
-          child: Icon(isIngreso ? Icons.arrow_downward : Icons.arrow_upward, color: isIngreso ? Colors.green : Colors.orange, size: 20),
+          child: Icon(
+            esRetenido ? Icons.lock_clock : (isIngreso ? Icons.arrow_downward : Icons.arrow_upward),
+            color: esRetenido ? Colors.orange.shade800 : (isIngreso ? Colors.green : Colors.orange),
+            size: 20,
+          ),
         ),
         title: Text(tipo.toString().toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
-        subtitle: Text(estado, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+        subtitle: Text(esRetenido ? 'Retenido (en revisión)' : estado, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
         trailing: Text(
           '${isIngreso ? '+' : '-'}\$$monto',
-          style: TextStyle(color: isIngreso ? Colors.green : Colors.black87, fontWeight: FontWeight.bold, fontSize: 16),
+          style: TextStyle(
+            color: esRetenido ? Colors.orange.shade800 : (isIngreso ? Colors.green : Colors.black87),
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
         ),
       ),
     );
