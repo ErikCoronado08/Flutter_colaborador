@@ -1,21 +1,21 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NotificationService {
-  // Instancia única (Singleton)
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
 
+  static const String keyNotifiedIds = 'notified_solicitud_ids';
+  static const String keyAcceptedIds = 'accepted_solicitud_ids';
+
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
-  // Función para inicializar las notificaciones
   Future<void> init(GlobalKey<NavigatorState> navigatorKey) async {
-    // Configuración para Android
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    // Configuración para iOS (Apple)
     const DarwinInitializationSettings initializationSettingsIOS =
         DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -28,10 +28,8 @@ class NotificationService {
       iOS: initializationSettingsIOS,
     );
 
-    // ¡EL GRAN DESCUBRIMIENTO! 
-    // En tu versión, el parámetro se llama 'settings:', no 'initializationSettings:'
     await flutterLocalNotificationsPlugin.initialize(
-      settings: initializationSettings, // <---- ¡ESTA ES LA SOLUCIÓN DEFINITIVA!
+      settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         if (response.payload == 'nueva_solicitud') {
           navigatorKey.currentState?.pushNamed('/solicitudes');
@@ -39,23 +37,57 @@ class NotificationService {
       },
     );
 
-    // Pedir permiso explícito en Android 13+
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
   }
 
-  // Función para mostrar la notificación visual
+  /// Verifica si esta solicitud ya fue notificada o aceptada anteriormente
+  Future<bool> yaFueProcesada(String solicitudId) async {
+    if (solicitudId.isEmpty) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final notified = prefs.getStringList(keyNotifiedIds) ?? [];
+    final accepted = prefs.getStringList(keyAcceptedIds) ?? [];
+    return notified.contains(solicitudId) || accepted.contains(solicitudId);
+  }
+
+  /// Marca la solicitud como notificada/aceptada para que no se repita
+  Future<void> registrarComoProcesada(String solicitudId, {bool aceptada = false}) async {
+    if (solicitudId.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    final notified = prefs.getStringList(keyNotifiedIds) ?? [];
+    if (!notified.contains(solicitudId)) {
+      notified.add(solicitudId);
+      await prefs.setStringList(keyNotifiedIds, notified);
+    }
+
+    if (aceptada) {
+      final accepted = prefs.getStringList(keyAcceptedIds) ?? [];
+      if (!accepted.contains(solicitudId)) {
+        accepted.add(solicitudId);
+        await prefs.setStringList(keyAcceptedIds, accepted);
+      }
+    }
+  }
+
   Future<void> mostrarNotificacion({
     required int id,
     required String title,
     required String body,
     required String payload,
+    String? solicitudId,
   }) async {
+    final String claveUnica = (solicitudId ?? id.toString()).trim();
+
+    if (payload == 'nueva_solicitud' && await yaFueProcesada(claveUnica)) {
+      return;
+    }
+
     const AndroidNotificationDetails androidPlatformChannelSpecifics =
         AndroidNotificationDetails(
-      'jobhub_solicitudes', // ID del canal
-      'Nuevas Solicitudes', // Nombre del canal
+      'jobhub_solicitudes',
+      'Nuevas Solicitudes',
       channelDescription: 'Notificaciones de nuevos clientes que quieren contratarte',
       importance: Importance.max,
       priority: Priority.high,
@@ -66,7 +98,6 @@ class NotificationService {
     const NotificationDetails platformChannelSpecifics =
         NotificationDetails(android: androidPlatformChannelSpecifics);
 
-    // Este ya estaba perfecto desde el intento anterior
     await flutterLocalNotificationsPlugin.show(
       id: id,
       title: title,
@@ -74,5 +105,9 @@ class NotificationService {
       notificationDetails: platformChannelSpecifics,
       payload: payload,
     );
+
+    if (payload == 'nueva_solicitud') {
+      await registrarComoProcesada(claveUnica);
+    }
   }
 }
