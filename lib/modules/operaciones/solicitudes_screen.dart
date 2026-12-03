@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
+import '../../services/notification_service.dart';
 import 'aceptado_screen.dart';
 
 class SolicitudesScreen extends StatefulWidget {
@@ -15,11 +16,25 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
 
   List<dynamic> _solicitudes = [];
   bool _cargando = true;
+  bool _procesandoAceptacion = false;
 
   @override
   void initState() {
     super.initState();
     _cargarSolicitudesDesdeAPI();
+  }
+
+  String _extraerIdUnico(dynamic s) {
+    if (s is! Map) return '';
+    return (s['solicitud_servicio_id'] ?? s['id'] ?? '').toString().trim();
+  }
+
+  bool _estaDisponibleParaAceptar(dynamic s) {
+    if (s is! Map) return false;
+    final estado = (s['estado'] ?? s['estatus'] ?? 'pendiente').toString().trim().toLowerCase();
+    // Solo se muestran solicitudes pendientes; si ya está aceptada, programada o cancelada se descarta
+    const estadosValidos = {'pendiente', 'nueva', 'solicitada', 'en_espera', ''};
+    return estadosValidos.contains(estado);
   }
 
   Future<void> _cargarSolicitudesDesdeAPI() async {
@@ -28,12 +43,23 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
     final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
     final datos = await ApiService.obtenerSolicitudes();
 
+    // Evita duplicados en la misma respuesta del servidor
+    final Set<String> idsVistos = {};
+    final List<dynamic> filtradas = [];
+
+    for (final s in datos) {
+      final id = _extraerIdUnico(s);
+      if (id.isNotEmpty && acceptedIds.contains(id)) continue;
+      if (!_estaDisponibleParaAceptar(s)) continue;
+      if (id.isNotEmpty && idsVistos.contains(id)) continue;
+
+      if (id.isNotEmpty) idsVistos.add(id);
+      filtradas.add(s);
+    }
+
     if (!mounted) return;
     setState(() {
-      _solicitudes = datos.where((s) {
-        final id = (s['id'] ?? '').toString();
-        return id.isEmpty || !acceptedIds.contains(id);
-      }).toList();
+      _solicitudes = filtradas;
       _cargando = false;
     });
   }
@@ -71,7 +97,11 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
 
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -138,10 +168,12 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
                       Expanded(
                         flex: 2,
                         child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _procesarAceptacion(solicitud, fechaSeleccionada, horaSeleccionada);
-                          },
+                          onPressed: _procesandoAceptacion
+                              ? null
+                              : () {
+                                  Navigator.pop(context);
+                                  _procesarAceptacion(solicitud, fechaSeleccionada, horaSeleccionada);
+                                },
                           style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE26112), elevation: 0, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                           child: const Text('Enviar Propuesta y Agendar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
@@ -158,6 +190,19 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
   }
 
   Future<void> _procesarAceptacion(Map<String, dynamic> solicitud, DateTime fecha, TimeOfDay hora) async {
+    if (_procesandoAceptacion) return;
+    _procesandoAceptacion = true;
+
+    final String solId = _extraerIdUnico(solicitud);
+    final prefs = await SharedPreferences.getInstance();
+    final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
+
+    // Evita doble envío si ya fue aceptada
+    if (solId.isNotEmpty && acceptedIds.contains(solId)) {
+      _procesandoAceptacion = false;
+      return;
+    }
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -168,7 +213,7 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
     final String horaFormateada = "${hora.hour.toString().padLeft(2, '0')}:${hora.minute.toString().padLeft(2, '0')}:00";
 
     final payload = {
-      'solicitud_servicio_id': solicitud['id'],
+      'solicitud_servicio_id': solicitud['solicitud_servicio_id'] ?? solicitud['id'],
       'cliente_id': solicitud['cliente_id'],
       'servicio_socio_id': solicitud['servicio_socio_id'],
       'fecha': fechaFormateada,
@@ -177,25 +222,31 @@ class _SolicitudesScreenState extends State<SolicitudesScreen> {
 
     bool guardadoExitoso = await ApiService.agendarSolicitud(payload);
 
-    if (guardadoExitoso) {
-      final prefs = await SharedPreferences.getInstance();
-      final List<String> acceptedIds = prefs.getStringList(_keyAcceptedIds) ?? [];
-      final String solId = (solicitud['id'] ?? '').toString();
-      if (solId.isNotEmpty && !acceptedIds.contains(solId)) {
-        acceptedIds.add(solId);
-        await prefs.setStringList(_keyAcceptedIds, acceptedIds);
-      }
+    if (guardadoExitoso && solId.isNotEmpty) {
+      await NotificationService().registrarComoProcesada(solId, aceptada: true);
     }
+
+    _procesandoAceptacion = false;
 
     if (mounted) {
       Navigator.pop(context);
 
       if (guardadoExitoso) {
         setState(() {
-          _solicitudes.removeWhere((s) => (s['id'] ?? '').toString() == (solicitud['id'] ?? '').toString());
+          _solicitudes.removeWhere((s) => _extraerIdUnico(s) == solId);
         });
-        Navigator.push(context, MaterialPageRoute(builder: (context) => AceptadoScreen(trabajo: solicitud, miRating: 5.0)))
-            .then((_) => _cargarSolicitudesDesdeAPI());
+
+        final trabajoAgendado = {
+          ...solicitud,
+          'fecha': fechaFormateada,
+          'hora': "${hora.hour.toString().padLeft(2, '0')}:${hora.minute.toString().padLeft(2, '0')}",
+          'estado': 'programada',
+        };
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => AceptadoScreen(trabajo: trabajoAgendado, miRating: 5.0)),
+        ).then((_) => _cargarSolicitudesDesdeAPI());
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Hubo un error al agendar la solicitud. Intenta de nuevo.'), backgroundColor: Colors.red),

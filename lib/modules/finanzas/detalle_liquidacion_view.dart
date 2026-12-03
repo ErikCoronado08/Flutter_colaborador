@@ -204,10 +204,10 @@ Retenciones:    -$impuestos MXN
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         child: Container(
           width: double.maxFinite,
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
@@ -215,106 +215,112 @@ Retenciones:    -$impuestos MXN
               BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 10)),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: const Color(0xFFE26112).withOpacity(0.1), shape: BoxShape.circle),
-                child: const Icon(Icons.receipt_long, color: Color(0xFFE26112), size: 36),
-              ),
-              const SizedBox(height: 16),
-              const Text('JOBHUB', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2, color: Colors.black87)),
-              const Text('COMPROBANTE DE OPERACIÓN', style: TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
-              const SizedBox(height: 32),
-
-              _buildTicketRow('Folio', folio),
-              const SizedBox(height: 12),
-              _buildTicketRow('Fecha', fecha),
-              const SizedBox(height: 12),
-              _buildTicketRow('Estado', estado, valueColor: colorEstado),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                child: Text(
-                  '- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(color: Colors.grey.shade400),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: const Color(0xFFE26112).withOpacity(0.1), shape: BoxShape.circle),
+                  child: const Icon(Icons.receipt_long, color: Color(0xFFE26112), size: 32),
                 ),
-              ),
+                const SizedBox(height: 12),
+                const Text('JOBHUB', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: 2, color: Colors.black87)),
+                const Text('COMPROBANTE DE OPERACIÓN', style: TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                const SizedBox(height: 24),
 
-              _buildTicketRow('Subtotal', '$subtotal MXN'),
-              const SizedBox(height: 12),
-              _buildTicketRow('Retenciones', '-$impuestos MXN', valueColor: Colors.red),
+                _buildTicketRow('Folio', folio),
+                const SizedBox(height: 10),
+                _buildTicketRow('Fecha', fecha),
+                const SizedBox(height: 10),
+                _buildTicketRow('Estado', estado, valueColor: colorEstado),
 
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Divider(thickness: 1, height: 1),
-              ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Divider(color: Colors.grey.shade300, thickness: 1),
+                ),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('TOTAL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-                  Text('$total MXN', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFE26112))),
-                ],
-              ),
-              const SizedBox(height: 40),
+                _buildTicketRow('Subtotal', '$subtotal MXN'),
+                const SizedBox(height: 10),
+                _buildTicketRow('Retenciones', '-$impuestos MXN', valueColor: Colors.red),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Column(
-                    children: [
-                      InkWell(
-                        onTap: () => Share.share(textoParaCompartir, subject: 'Factura de Operación $folio'),
-                        borderRadius: BorderRadius.circular(50),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
-                          child: const Icon(Icons.share, color: Colors.black87, size: 24),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Divider(thickness: 1, height: 1),
+                ),
+
+                Row(
+                  children: [
+                    const Text('TOTAL', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '$total MXN',
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFE26112)),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text('Compartir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black54)),
-                    ],
-                  ),
-                  const SizedBox(width: 40),
-                  Column(
-                    children: [
-                      InkWell(
-                        onTap: () async {
-                          final pdf = await _generarPDFTicket(folio, fecha, estado, subtotal, impuestos, total);
-                          await Printing.layoutPdf(
-                            onLayout: (PdfPageFormat format) async => pdf.save(),
-                            name: 'JobHub_Factura_$folio',
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(50),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFE26112),
-                            shape: BoxShape.circle,
-                            boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 4))],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Column(
+                      children: [
+                        InkWell(
+                          onTap: () => Share.share(textoParaCompartir, subject: 'Factura de Operación $folio'),
+                          borderRadius: BorderRadius.circular(50),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
+                            child: const Icon(Icons.share, color: Colors.black87, size: 22),
                           ),
-                          child: const Icon(Icons.print, color: Colors.white, size: 24),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('Imprimir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFE26112))),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
+                        const SizedBox(height: 6),
+                        const Text('Compartir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black54)),
+                      ],
+                    ),
+                    const SizedBox(width: 36),
+                    Column(
+                      children: [
+                        InkWell(
+                          onTap: () async {
+                            final pdf = await _generarPDFTicket(folio, fecha, estado, subtotal, impuestos, total);
+                            await Printing.layoutPdf(
+                              onLayout: (PdfPageFormat format) async => pdf.save(),
+                              name: 'JobHub_Factura_$folio',
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(50),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFE26112),
+                              shape: BoxShape.circle,
+                              boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 4))],
+                            ),
+                            child: const Icon(Icons.print, color: Colors.white, size: 22),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text('Imprimir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFE26112))),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
 
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cerrar comprobante', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-              ),
-            ],
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cerrar comprobante', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -323,10 +329,24 @@ Retenciones:    -$impuestos MXN
 
   Widget _buildTicketRow(String label, String value, {Color? valueColor}) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14, fontWeight: FontWeight.w500)),
-        Text(value, style: TextStyle(color: valueColor ?? Colors.black87, fontSize: 14, fontWeight: FontWeight.bold)),
+        Expanded(
+          flex: 2,
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.grey, fontSize: 13.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 3,
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(color: valueColor ?? Colors.black87, fontSize: 13.5, fontWeight: FontWeight.bold),
+          ),
+        ),
       ],
     );
   }
@@ -372,11 +392,11 @@ Retenciones:    -$impuestos MXN
           : _datos == null || liquidacion == null
               ? const Center(child: Text("Error al cargar los datos del servicio"))
               : SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 18.0),
                   child: Column(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(20),
@@ -398,19 +418,23 @@ Retenciones:    -$impuestos MXN
                                     : const Icon(Icons.person, color: Colors.grey, size: 28),
                               ),
                             ),
-                            const SizedBox(width: 16),
+                            const SizedBox(width: 14),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     _datos!['cliente']?['nombre'] ?? 'Cliente',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.black87),
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.black87),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     _datos!['servicio']?['titulo'] ?? 'Servicio',
-                                    style: const TextStyle(color: Colors.grey, fontSize: 14),
+                                    style: const TextStyle(color: Colors.grey, fontSize: 13.5),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
@@ -447,7 +471,7 @@ Retenciones:    -$impuestos MXN
 
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(24),
@@ -458,19 +482,21 @@ Retenciones:    -$impuestos MXN
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Detalle de liquidación',
-                                  style: TextStyle(color: Colors.black87, fontSize: 18, fontWeight: FontWeight.bold),
+                                const Expanded(
+                                  child: Text(
+                                    'Detalle de liquidación',
+                                    style: TextStyle(color: Colors.black87, fontSize: 17, fontWeight: FontWeight.bold),
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   (liquidacion['fecha'] ?? '').toString(),
                                   style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w500),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 22),
 
                             _buildReceiptRow(
                               'Monto Pagado por el Cliente',
@@ -491,28 +517,33 @@ Retenciones:    -$impuestos MXN
                             ),
 
                             const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 20),
+                              padding: EdgeInsets.symmetric(vertical: 18),
                               child: Divider(thickness: 1, height: 1),
                             ),
 
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  esRetenido ? 'Monto Neto Retenido' : 'Tu Ganancia Neta',
-                                  style: const TextStyle(color: Colors.black87, fontSize: 18, fontWeight: FontWeight.bold),
+                                Expanded(
+                                  child: Text(
+                                    esRetenido ? 'Monto Neto Retenido' : 'Tu Ganancia Neta',
+                                    style: const TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold),
+                                  ),
                                 ),
-                                Text(
-                                  formatoMoneda.format(netoReal),
-                                  style: TextStyle(
-                                    color: esRetenido ? Colors.orange.shade800 : Colors.green,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
+                                const SizedBox(width: 10),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    formatoMoneda.format(netoReal),
+                                    style: TextStyle(
+                                      color: esRetenido ? Colors.orange.shade800 : Colors.green,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 30),
+                            const SizedBox(height: 26),
 
                             Container(
                               width: double.infinity,
@@ -533,7 +564,7 @@ Retenciones:    -$impuestos MXN
                               ),
                             ),
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 22),
 
                             SizedBox(
                               width: double.infinity,
@@ -562,21 +593,29 @@ Retenciones:    -$impuestos MXN
 
   Widget _buildReceiptRow(String label, String value, Color valueColor) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14, fontWeight: FontWeight.w500)),
-        Text(value, style: TextStyle(color: valueColor, fontSize: 15, fontWeight: FontWeight.w600)),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.grey, fontSize: 13.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          value,
+          style: TextStyle(color: valueColor, fontSize: 14.5, fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
 
   Widget _buildInfoRow(String label, String value) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             value,

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart'; 
-import '../../services/auth_service.dart'; 
+import 'package:google_sign_in/google_sign_in.dart';
+import '../../services/auth_service.dart';
 import 'recuperar_password.dart';
-import 'register.dart'; // Importamos la vista de registro para poder mandarle los datos
+import 'register.dart';
 
 class Login extends StatefulWidget {
   const Login({super.key});
@@ -14,7 +14,7 @@ class Login extends StatefulWidget {
 class _LoginState extends State<Login> {
   bool _estaCargando = false;
   bool _ocultarPassword = true;
-  
+
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
@@ -44,9 +44,9 @@ class _LoginState extends State<Login> {
     }
 
     setState(() => _estaCargando = true);
-    
+
     final resultado = await _authService.login(email, password);
-    
+
     if (mounted) {
       if (resultado['success']) {
         final statusRes = await _authService.verificarStatus();
@@ -57,10 +57,10 @@ class _LoginState extends State<Login> {
           if (!documentosCompletos) {
             Navigator.pushReplacementNamed(context, '/documents');
           } else {
-            Navigator.pushReplacementNamed(context, '/'); 
+            Navigator.pushReplacementNamed(context, '/');
           }
         } else {
-          Navigator.pushReplacementNamed(context, '/'); 
+          Navigator.pushReplacementNamed(context, '/');
         }
       } else {
         setState(() => _estaCargando = false);
@@ -71,26 +71,22 @@ class _LoginState extends State<Login> {
     }
   }
 
-  // --- NUEVA LÓGICA DE GOOGLE PARA REDIRIGIR AL REGISTRO ---
   Future<void> _handleGoogleSignIn() async {
     setState(() => _estaCargando = true);
-    
+
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      
+
       if (googleUser == null) {
-        // El usuario canceló la ventana de selección de cuenta
         setState(() => _estaCargando = false);
-        return; 
+        return;
       }
 
-      // Extraemos los datos que nos da Google
       final String correo = googleUser.email;
       final String nombre = googleUser.displayName ?? '';
 
       setState(() => _estaCargando = false);
 
-      // Redirigimos DIRECTAMENTE al registro con los datos prellenados
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -100,11 +96,9 @@ class _LoginState extends State<Login> {
           ),
         ),
       );
-
     } catch (e) {
       setState(() => _estaCargando = false);
-      print("===== ERROR GOOGLE SIGN IN =====");
-      print(e.toString());
+      debugPrint("===== ERROR GOOGLE SIGN IN ===== $e");
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Error al procesar la cuenta de Google.'), backgroundColor: Colors.red),
       );
@@ -134,12 +128,16 @@ class _LoginState extends State<Login> {
                   ),
                   child: Column(
                     children: [
-                      Image.asset('assets/images/logo.png', width: 120),
-                      const SizedBox(height: 25),
+                      Image.asset(
+                        'assets/images/logo.png',
+                        width: 210,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(height: 22),
                       const Text("Iniciar sesión", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF111111))),
                       const SizedBox(height: 10),
                       Container(width: 60, height: 3, decoration: BoxDecoration(color: const Color(0xFFE26112), borderRadius: BorderRadius.circular(50))),
-                      const SizedBox(height: 35),
+                      const SizedBox(height: 32),
 
                       const Align(alignment: Alignment.centerLeft, child: Text("Correo o teléfono", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Color(0xFF444444)))),
                       const SizedBox(height: 10),
@@ -191,16 +189,16 @@ class _LoginState extends State<Login> {
                       const SizedBox(height: 12),
 
                       Align(
-                        alignment: Alignment.centerRight, 
+                        alignment: Alignment.centerRight,
                         child: GestureDetector(
                           onTap: () {
-                             Navigator.push(
+                            Navigator.push(
                               context,
                               MaterialPageRoute(builder: (context) => const RecuperarPassword()),
                             );
-                          }, 
-                          child: const Text("¿Olvidaste tu contraseña?", style: TextStyle(color: Color(0xFFE26112), fontWeight: FontWeight.w500))
-                        )
+                          },
+                          child: const Text("¿Olvidaste tu contraseña?", style: TextStyle(color: Color(0xFFE26112), fontWeight: FontWeight.w500)),
+                        ),
                       ),
                       const SizedBox(height: 25),
 
@@ -266,7 +264,7 @@ class _LoginState extends State<Login> {
               ),
             ),
           ),
-          
+
           if (_estaCargando)
             Container(
               color: Colors.black.withOpacity(0.3),
